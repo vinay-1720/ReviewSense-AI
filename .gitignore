@@ -1,0 +1,30 @@
+
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# VS Code settings
+.vscode/
+
+# Dataset files (do not upload raw dataset)
+dataset/*
+!dataset/.gitkeep
+
+# Model files
+*.pkl
+*.joblib
+
+# System files
+.DS_Store
+Thumbs.db
