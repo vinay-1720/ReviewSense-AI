@@ -24,6 +24,8 @@ dataset/*
 # Model files
 *.pkl
 *.joblib
+# Include ReviewSense-AI model artifacts
+!backend/artifacts/*.pkl
 
 # System files
 .DS_Store
