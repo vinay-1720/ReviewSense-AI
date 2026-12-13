@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from backend.database import get_db
-from backend.models import Product, Review
+from backend.models import Product, Review, User
 
 
 # Create database tables if they do not exist
@@ -157,6 +157,48 @@ def submit_review(
         "message": "Review submitted successfully",
         "review_id": new_review.review_id
     }
+
+@app.get("/admin/reviews")
+def get_admin_reviews(
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    reviews = (
+        db.query(
+            Review.review_id,
+            Review.review_text,
+            Review.rating,
+            Review.sentiment,
+            Review.source,
+            Review.product_id,
+            Product.product_name,
+            User.username,
+            User.email
+        )
+        .join(Product, Review.product_id == Product.product_id)
+        .outerjoin(User, Review.user_id == User.user_id)
+        .filter(Review.source == "user_submitted")
+        .order_by(Review.review_id.desc())
+        .all()
+    )
+
+    return [
+        {
+            "review_id": review.review_id,
+            "product_id": review.product_id,
+            "product_name": review.product_name,
+            "username": review.username,
+            "email": review.email,
+            "review_text": review.review_text,
+            "rating": review.rating,
+            "sentiment": review.sentiment,
+            "source": review.source
+        }
+        for review in reviews
+    ]
+
+
+
 
 # Get all products
 @app.get("/products")
