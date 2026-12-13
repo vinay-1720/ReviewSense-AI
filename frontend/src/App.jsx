@@ -1,122 +1,187 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+
+import { useEffect, useState } from "react";
+import "./App.css";
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [products, setProducts] = useState([]);
+  const [search, setSearch] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("http://127.0.0.1:8000/products")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Failed to fetch products");
+        }
+        return response.json();
+      })
+      .then((data) => {
+        setProducts(data);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError(err.message);
+        setLoading(false);
+      });
+  }, []);
+
+  const filteredProducts = products.filter((product) =>
+    product.product_name.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app">
+      <header className="navbar">
+        <div className="logo">
+          ReviewSense<span>-AI</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+
+        <nav>
+          <a href="#products">Products</a>
+          <a href="#about">About</a>
+        </nav>
+
+        <button className="login-button" disabled>
+          Login
         </button>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
+      <main>
+        <section className="hero">
+          <p className="hero-tag">AI-POWERED PRODUCT REVIEW PLATFORM</p>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+          <h1>
+            Discover products.
+            <br />
+            Share your experience.
+          </h1>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          <p className="hero-description">
+            Explore products and share your honest feedback.
+            Your reviews help other customers make better decisions.
+          </p>
+
+          <a href="#products" className="explore-button">
+            Explore Products
+          </a>
+        </section>
+
+        <section className="products-section" id="products">
+          <div className="section-heading">
+            <div>
+              <p className="section-tag">OUR COLLECTION</p>
+              <h2>Explore Products</h2>
+              <p className="section-description">
+                Browse products and share your experience.
+              </p>
+            </div>
+
+            <div className="product-count">
+              {products.length} Products
+            </div>
+          </div>
+
+          <div className="search-container">
+            <input
+              type="text"
+              placeholder="Search products..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+
+          {loading && (
+            <p className="message">Loading products...</p>
+          )}
+
+          {error && (
+            <p className="error-message">
+              {error}. Please check whether the backend is running.
+            </p>
+          )}
+
+          {!loading && !error && filteredProducts.length === 0 && (
+            <p className="message">No products found.</p>
+          )}
+
+          {!loading && !error && (
+            <div className="products-grid">
+              {filteredProducts.map((product) => (
+                <article className="product-card" key={product.product_id}>
+                  <div className="product-placeholder">
+                    <span>PRODUCT</span>
+                  </div>
+
+                  <div className="product-info">
+                    <h3>{product.product_name}</h3>
+
+                    <p className="product-price">
+                      {product.product_price
+                        ? `₹ ${product.product_price}`
+                        : "Price unavailable"}
+                    </p>
+
+                    <p className="review-count">
+                      {product.total_reviews.toLocaleString("en-IN")} historical reviews
+                    </p>
+
+                    <button
+                      className="select-button"
+                      onClick={() => setSelectedProduct(product)}
+                    >
+                      Select Product
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {selectedProduct && (
+          <section className="selected-product">
+            <button
+              className="close-button"
+              onClick={() => setSelectedProduct(null)}
+            >
+              ✕
+            </button>
+
+            <p className="section-tag">SELECTED PRODUCT</p>
+
+            <h2>{selectedProduct.product_name}</h2>
+
+            <p>
+              Price:{" "}
+              {selectedProduct.product_price
+                ? `₹ ${selectedProduct.product_price}`
+                : "Unavailable"}
+            </p>
+
+            <p>
+              Historical reviews:{" "}
+              {selectedProduct.total_reviews.toLocaleString("en-IN")}
+            </p>
+
+            <p className="next-step-message">
+              Want to share your experience? Review submission will be
+              available after we connect the review API.
+            </p>
+          </section>
+        )}
+      </main>
+
+      <footer id="about">
+        <h3>ReviewSense-AI</h3>
+        <p>
+          An AI-powered platform for product reviews and customer insights.
+        </p>
+        <p>© 2026 ReviewSense-AI. All rights reserved.</p>
+      </footer>
+    </div>
+  );
 }
 
-export default App
+export default App;
