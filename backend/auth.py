@@ -5,7 +5,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, status
-from jose import JWTError, jwt
 from pydantic import BaseModel, ConfigDict, Field
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
@@ -13,6 +12,8 @@ from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.models import User
 
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from jose import JWTError, jwt
 
 # Load environment variables
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -29,6 +30,72 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 password_hash = PasswordHash.recommended()
+
+oauth2_scheme = HTTPBearer()
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials = Depends(oauth2_scheme),
+    db: Session = Depends(get_db)
+):
+    token = credentials.credentials
+
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"}
+    )
+
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM]
+        )
+
+        user_id = payload.get("sub")
+
+        if user_id is None:
+            raise credentials_exception
+
+        user_id = int(user_id)
+
+    except (JWTError, ValueError):
+        raise credentials_exception
+
+    user = db.query(User).filter(User.user_id == user_id).first()
+
+    if user is None:
+        raise credentials_exception
+
+    return user
+
+
+# Allow only admin users
+def get_current_admin(
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access required"
+        )
+
+    return current_user
+
+# Allow only regular users
+def get_current_regular_user(
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != "user":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Regular user access required"
+        )
+
+    return current_user
+
+
 
 
 # Signup request
@@ -160,3 +227,41 @@ def login(request: LoginRequest, db: Session = Depends(get_db)):
             "role": user.role
         }
     }
+
+
+# Create the default admin account
+def create_admin_user(db: Session):
+
+    username = os.getenv("ADMIN_USERNAME")
+    email = os.getenv("ADMIN_EMAIL")
+    password = os.getenv("ADMIN_PASSWORD")
+
+    if not username or not email or not password:
+        raise RuntimeError("Admin credentials are missing from .env")
+
+    email = email.strip().lower()
+
+    existing_admin = db.query(User).filter(
+        User.email == email
+    ).first()
+
+    if existing_admin:
+        if existing_admin.role != "admin":
+            raise RuntimeError(
+                "The configured admin email belongs to a regular user."
+            )
+
+        print("Admin account already exists.")
+        return
+
+    admin = User(
+        username=username,
+        email=email,
+        hashed_password=hash_password(password),
+        role="admin"
+    )
+
+    db.add(admin)
+    db.commit()
+
+    print("Admin account created successfully.")

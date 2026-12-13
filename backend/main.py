@@ -1,15 +1,19 @@
-from backend.auth import router as auth_router
+from backend.auth import (
+    router as auth_router,
+    create_admin_user,
+    get_current_admin,
+    get_current_regular_user
+)
 import joblib
 from pathlib import Path
 
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from backend.preprocessing import preprocess_review
-from backend.database import engine, Base
+from backend.database import engine, Base, SessionLocal
 from backend import models
 
-from fastapi import Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -28,6 +32,17 @@ app = FastAPI(
     version="1.0.0"
 )
 app.include_router(auth_router)
+
+# Create admin account when the application starts
+@app.on_event("startup")
+def startup_event():
+
+    db = SessionLocal()
+
+    try:
+        create_admin_user(db)
+    finally:
+        db.close()
 
 
 # Get the backend directory
@@ -65,6 +80,12 @@ def predict_sentiment(review: str):
 class ReviewRequest(BaseModel):
     review: str
 
+class SubmitReviewRequest(BaseModel):
+    product_id: int
+    review_text: str = Field(min_length=3, max_length=5000)
+    rating: float = Field(ge=1, le=5)
+
+
 
 # Home route
 @app.get("/")
@@ -74,9 +95,11 @@ def home():
     }
 
 
-# Prediction route
 @app.post("/predict")
-def predict(request: ReviewRequest):
+def predict(
+    request: ReviewRequest,
+    current_admin = Depends(get_current_admin)
+):
 
     sentiment = predict_sentiment(request.review)
 
@@ -85,6 +108,55 @@ def predict(request: ReviewRequest):
         "sentiment": sentiment
     }
 
+# Submit a product review
+@app.post("/reviews", status_code=201)
+def submit_review(
+    request: SubmitReviewRequest,
+    current_user=Depends(get_current_regular_user),
+    db: Session = Depends(get_db)
+):
+    # Check whether the product exists
+    product = db.query(Product).filter(
+        Product.product_id == request.product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    # Validate review text
+    review_text = request.review_text.strip()
+
+    if len(review_text) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Review must contain at least 3 characters"
+        )
+
+    # Predict sentiment using the trained ML model
+    sentiment = predict_sentiment(review_text)
+
+    # Save review and prediction in PostgreSQL
+    new_review = Review(
+        product_id=request.product_id,
+        user_id=current_user.user_id,
+        review_text=review_text,
+        rating=request.rating,
+        sentiment=sentiment,
+        source="user_submitted"
+    )
+
+    db.add(new_review)
+    db.commit()
+    db.refresh(new_review)
+
+    # Return confirmation only; never expose sentiment
+    return {
+        "message": "Review submitted successfully",
+        "review_id": new_review.review_id
+    }
 
 # Get all products
 @app.get("/products")
