@@ -15,7 +15,7 @@ from backend.database import engine, Base, SessionLocal
 from backend import models
 
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, case
 
 from backend.database import get_db
 from backend.models import Product, Review, User
@@ -198,8 +198,120 @@ def get_admin_reviews(
     ]
 
 
+@app.get("/admin/analytics")
+def get_admin_analytics(
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    total_users = (
+        db.query(User)
+        .filter(User.role == "user")
+        .count()
+    )
+
+    total_reviews = (
+        db.query(Review)
+        .filter(Review.source == "user_submitted")
+        .count()
+    )
+
+    sentiment_counts = (
+        db.query(
+            Review.sentiment,
+            func.count(Review.review_id)
+        )
+        .filter(Review.source == "user_submitted")
+        .group_by(Review.sentiment)
+        .all()
+    )
+
+    sentiment_data = {
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0
+    }
+
+    for sentiment, count in sentiment_counts:
+        if sentiment in sentiment_data:
+            sentiment_data[sentiment] = count
+
+    return {
+        "total_users": total_users,
+        "total_submitted_reviews": total_reviews,
+        "positive_reviews": sentiment_data["positive"],
+        "negative_reviews": sentiment_data["negative"],
+        "neutral_reviews": sentiment_data["neutral"]
+    }
 
 
+
+@app.get("/admin/product-analytics")
+def get_product_analytics(
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    product_data = (
+        db.query(
+            Product.product_id,
+            Product.product_name,
+
+            func.count(Review.review_id).label("total_reviews"),
+
+            func.avg(Review.rating).label("average_rating"),
+
+            func.sum(
+                case(
+                    (Review.sentiment == "positive", 1),
+                    else_=0
+                )
+            ).label("positive_reviews"),
+
+            func.sum(
+                case(
+                    (Review.sentiment == "negative", 1),
+                    else_=0
+                )
+            ).label("negative_reviews"),
+
+            func.sum(
+                case(
+                    (Review.sentiment == "neutral", 1),
+                    else_=0
+                )
+            ).label("neutral_reviews")
+        )
+        .join(
+            Review,
+            Product.product_id == Review.product_id
+        )
+        .filter(
+            Review.source == "user_submitted"
+        )
+        .group_by(
+            Product.product_id,
+            Product.product_name
+        )
+        .order_by(
+            func.count(Review.review_id).desc()
+        )
+        .all()
+    )
+
+    return [
+        {
+            "product_id": item.product_id,
+            "product_name": item.product_name,
+            "total_reviews": item.total_reviews,
+
+            "average_rating": round(float(item.average_rating), 2)
+            if item.average_rating is not None else 0,
+
+            "positive_reviews": int(item.positive_reviews or 0),
+            "negative_reviews": int(item.negative_reviews or 0),
+            "neutral_reviews": int(item.neutral_reviews or 0)
+        }
+        for item in product_data
+    ]
 # Get all products
 @app.get("/products")
 def get_products(db: Session = Depends(get_db)):
