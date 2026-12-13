@@ -4,6 +4,9 @@ from backend.auth import (
     get_current_admin,
     get_current_regular_user
 )
+
+from sklearn.feature_extraction.text import CountVectorizer
+from fastapi.middleware.cors import CORSMiddleware
 import joblib
 from pathlib import Path
 
@@ -31,6 +34,19 @@ app = FastAPI(
     description="Flipkart Product Review Sentiment Analysis API",
     version="1.0.0"
 )
+
+# Allow React frontend to communicate with FastAPI
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(auth_router)
 
 # Create admin account when the application starts
@@ -62,6 +78,45 @@ tfidf = joblib.load(
 
 print("Sentiment model loaded successfully!")
 print("TF-IDF vectorizer loaded successfully!")
+
+
+def extract_keywords(review_texts):
+    review_texts = [
+        text.strip()
+        for text in review_texts
+        if text and text.strip()
+    ]
+
+    if not review_texts:
+        return []
+
+    vectorizer = CountVectorizer(
+        stop_words="english",
+        ngram_range=(1, 2),
+        max_features=10
+    )
+
+    try:
+        matrix = vectorizer.fit_transform(review_texts)
+    except ValueError:
+        return []
+
+    keywords = vectorizer.get_feature_names_out()
+    counts = matrix.sum(axis=0).A1
+
+    results = [
+        {
+            "keyword": keyword,
+            "count": int(count)
+        }
+        for keyword, count in zip(keywords, counts)
+    ]
+
+    return sorted(
+        results,
+        key=lambda item: item["count"],
+        reverse=True
+    )
 
 
 # Prediction function
@@ -312,19 +367,270 @@ def get_product_analytics(
         }
         for item in product_data
     ]
+
+
+
+@app.get("/admin/products/{product_id}/reviews")
+def get_product_reviews(
+    product_id: int,
+    limit: int = 50,
+    offset: int = 0,
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    if limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100"
+        )
+
+    if offset < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Offset cannot be negative"
+        )
+
+    product = db.query(Product).filter(
+        Product.product_id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    total_reviews = db.query(Review).filter(
+        Review.product_id == product_id
+    ).count()
+
+    reviews = (
+        db.query(
+            Review,
+            User.username
+        )
+        .outerjoin(User, Review.user_id == User.user_id)
+        .filter(Review.product_id == product_id)
+        .order_by(Review.review_id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    return {
+        "product_id": product.product_id,
+        "product_name": product.product_name,
+        "total_reviews": total_reviews,
+        "limit": limit,
+        "offset": offset,
+        "reviews": [
+            {
+                "review_id": review.review_id,
+                "review_text": review.review_text,
+                "summary": review.summary,
+                "rating": review.rating,
+                "sentiment": review.sentiment,
+                "source": review.source,
+                "username": username
+            }
+            for review, username in reviews
+        ]
+    }
+
+
+@app.get("/admin/products/{product_id}/insights")
+def get_product_insights(
+    product_id: int,
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    product = db.query(Product).filter(
+        Product.product_id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    def get_reviews(sentiment, descending):
+        query = (
+            db.query(Review, User.username)
+            .outerjoin(User, Review.user_id == User.user_id)
+            .filter(
+                Review.product_id == product_id,
+                func.lower(Review.sentiment) == sentiment,
+                Review.review_text.isnot(None)
+            )
+        )
+
+        if descending:
+            query = query.order_by(
+                Review.rating.desc().nullslast(),
+                Review.review_id.desc()
+            )
+        else:
+            query = query.order_by(
+                Review.rating.asc().nullslast(),
+                Review.review_id.desc()
+            )
+
+        return query.limit(5).all()
+
+    positive_reviews = get_reviews("positive", True)
+    negative_reviews = get_reviews("negative", False)
+
+    def format_reviews(reviews):
+        return [
+            {
+                "review_id": review.review_id,
+                "review_text": review.review_text,
+                "rating": review.rating,
+                "source": review.source,
+                "username": username
+            }
+            for review, username in reviews
+        ]
+
+    positive_texts = [
+        review.review_text
+        for review, username in (
+            db.query(Review, User.username)
+            .outerjoin(User, Review.user_id == User.user_id)
+            .filter(
+                Review.product_id == product_id,
+                func.lower(Review.sentiment) == "positive",
+                Review.review_text.isnot(None)
+            )
+            .all()
+        )
+    ]
+
+    negative_texts = [
+        review.review_text
+        for review, username in (
+            db.query(Review, User.username)
+            .outerjoin(User, Review.user_id == User.user_id)
+            .filter(
+                Review.product_id == product_id,
+                func.lower(Review.sentiment) == "negative",
+                Review.review_text.isnot(None)
+            )
+            .all()
+        )
+    ]
+
+    return {
+        "product_id": product.product_id,
+        "product_name": product.product_name,
+        "top_positive_reviews": format_reviews(positive_reviews),
+        "top_negative_reviews": format_reviews(negative_reviews),
+        "positive_keywords": extract_keywords(positive_texts),
+        "negative_keywords": extract_keywords(negative_texts)
+    }
+
+
+@app.get("/admin/products/{product_id}/analytics")
+def get_individual_product_analytics(
+    product_id: int,
+    current_admin=Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    product = db.query(Product).filter(
+        Product.product_id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    sources = ["historical", "user_submitted"]
+    sentiments = ["positive", "negative", "neutral"]
+
+    analytics = {
+        source: {
+            "total_reviews": 0,
+            "positive": 0,
+            "negative": 0,
+            "neutral": 0
+        }
+        for source in sources
+    }
+
+    results = (
+        db.query(
+            Review.source,
+            func.lower(Review.sentiment),
+            func.count(Review.review_id)
+        )
+        .filter(Review.product_id == product_id)
+        .group_by(
+            Review.source,
+            func.lower(Review.sentiment)
+        )
+        .all()
+    )
+
+    for source, sentiment, count in results:
+        if source not in analytics:
+            continue
+
+        analytics[source]["total_reviews"] += count
+
+        if sentiment in sentiments:
+            analytics[source][sentiment] += count
+
+    combined = {
+        "total_reviews": 0,
+        "positive": 0,
+        "negative": 0,
+        "neutral": 0
+    }
+
+    for source in sources:
+        for key in combined:
+            combined[key] += analytics[source][key]
+
+    def add_percentages(data):
+        total = data["total_reviews"]
+
+        data["distribution"] = {
+            sentiment: round(
+                data[sentiment] / total * 100, 2
+            ) if total else 0
+            for sentiment in sentiments
+        }
+
+        return data
+
+    return {
+        "product_id": product.product_id,
+        "product_name": product.product_name,
+        "historical": add_percentages(analytics["historical"]),
+        "user_submitted": add_percentages(analytics["user_submitted"]),
+        "combined": add_percentages(combined)
+    }
+
+
 # Get all products
 @app.get("/products")
 def get_products(db: Session = Depends(get_db)):
-
     products = (
         db.query(
             Product.product_id,
             Product.product_name,
             Product.product_price,
+            Product.image_url,
             func.count(Review.review_id).label("total_reviews")
         )
         .outerjoin(Review, Product.product_id == Review.product_id)
-        .group_by(Product.product_id)
+        .group_by(
+            Product.product_id,
+            Product.image_url
+        )
         .order_by(Product.product_id)
         .all()
     )
@@ -334,6 +640,7 @@ def get_products(db: Session = Depends(get_db)):
             "product_id": product.product_id,
             "product_name": product.product_name,
             "product_price": product.product_price,
+            "image_url": product.image_url,
             "total_reviews": product.total_reviews
         }
         for product in products

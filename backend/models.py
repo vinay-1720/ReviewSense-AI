@@ -23,6 +23,8 @@ class Product(Base):
     product_id = Column(Integer, primary_key=True, index=True)
     product_name = Column(String(500), unique=True, nullable=False)
     product_price = Column(String(100), nullable=True)
+    image_url = Column(String(1000), nullable=True)
+
 
     reviews = relationship(
         "Review",

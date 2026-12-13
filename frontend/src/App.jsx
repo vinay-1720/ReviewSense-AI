@@ -1,8 +1,14 @@
 
 import { useEffect, useState } from "react";
+import { Routes, Route } from "react-router-dom";
+
 import "./App.css";
 
-function App() {
+import Navbar from "./components/Navbar";
+import Login from "./pages/Login";
+import Signup from "./pages/Signup";
+
+function Home() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
@@ -33,21 +39,6 @@ function App() {
 
   return (
     <div className="app">
-      <header className="navbar">
-        <div className="logo">
-          ReviewSense<span>-AI</span>
-        </div>
-
-        <nav>
-          <a href="#products">Products</a>
-          <a href="#about">About</a>
-        </nav>
-
-        <button className="login-button" disabled>
-          Login
-        </button>
-      </header>
-
       <main>
         <section className="hero">
           <p className="hero-tag">AI-POWERED PRODUCT REVIEW PLATFORM</p>
@@ -111,7 +102,22 @@ function App() {
               {filteredProducts.map((product) => (
                 <article className="product-card" key={product.product_id}>
                   <div className="product-placeholder">
-                    <span>PRODUCT</span>
+                    {product.image_url ? (
+                      <img
+                        src={product.image_url}
+                        alt={product.product_name}
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : product.product_id === 3 ? (
+                      <img
+                        src="/images/product_3.jpg"
+                        alt={product.product_name}
+                      />
+                    ) : (
+                      <span>PRODUCT</span>
+                    )}
                   </div>
 
                   <div className="product-info">
@@ -146,7 +152,7 @@ function App() {
               className="close-button"
               onClick={() => setSelectedProduct(null)}
             >
-              ✕
+              ×
             </button>
 
             <p className="section-tag">SELECTED PRODUCT</p>
@@ -181,6 +187,37 @@ function App() {
         <p>© 2026 ReviewSense-AI. All rights reserved.</p>
       </footer>
     </div>
+  );
+}
+
+function ProductAnalysis() {
+  return (
+    <div className="app">
+      <main>
+        <section className="products-section">
+          <h2>Product Analysis</h2>
+          <p>We will build the admin analysis dashboard here.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function App() {
+  return (
+    <>
+      <Navbar />
+
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route
+          path="/admin/products/:productId"
+          element={<ProductAnalysis />}
+        />
+      </Routes>
+    </>
   );
 }
 
