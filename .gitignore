@@ -30,3 +30,12 @@ dataset/*
 # System files
 .DS_Store
 Thumbs.db
+
+
+# Backend dataset
+backend/data/
+
+# Frontend dependencies and build
+node_modules/
+frontend/node_modules/
+frontend/dist/
