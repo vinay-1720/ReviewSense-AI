@@ -2,7 +2,7 @@ from backend.auth import (
     router as auth_router,
     create_admin_user,
     get_current_admin,
-    get_current_regular_user
+    get_current_user
 )
 
 from sklearn.feature_extraction.text import CountVectorizer
@@ -138,7 +138,7 @@ class ReviewRequest(BaseModel):
 class SubmitReviewRequest(BaseModel):
     product_id: int
     review_text: str = Field(min_length=3, max_length=5000)
-    rating: float = Field(ge=1, le=5)
+    rating: float | None = Field(default=None, ge=1, le=5)
 
 
 
@@ -167,7 +167,7 @@ def predict(
 @app.post("/reviews", status_code=201)
 def submit_review(
     request: SubmitReviewRequest,
-    current_user=Depends(get_current_regular_user),
+    current_user=Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     # Check whether the product exists
@@ -212,6 +212,76 @@ def submit_review(
         "message": "Review submitted successfully",
         "review_id": new_review.review_id
     }
+
+@app.get("/products/{product_id}/comments")
+def get_product_comments(
+    product_id: int,
+    limit: int = 20,
+    offset: int = 0,
+    current_user=Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    # Check whether the product exists
+    product = db.query(Product).filter(
+        Product.product_id == product_id
+    ).first()
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    # Validate pagination values
+    if limit < 1 or limit > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100"
+        )
+
+    if offset < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Offset cannot be negative"
+        )
+
+    # Get all comments for this product
+    comments_query = db.query(Review, User.username).outerjoin(
+        User,
+        Review.user_id == User.user_id
+    ).filter(
+        Review.product_id == product_id,
+        Review.review_text.isnot(None),
+        func.trim(Review.review_text) != ""
+    )
+
+    total_comments = comments_query.count()
+
+    comments = comments_query.order_by(
+        Review.review_id.desc()
+    ).offset(offset).limit(limit).all()
+
+    # Prepare response without sentiment information
+    comment_list = []
+
+    for review, username in comments:
+        comment_list.append({
+            "review_id": review.review_id,
+            "review_text": review.review_text,
+            "rating": review.rating,
+            "source": review.source,
+            "username": username if username else "Anonymous"
+        })
+
+    return {
+        "product_id": product.product_id,
+        "product_name": product.product_name,
+        "total_comments": total_comments,
+        "limit": limit,
+        "offset": offset,
+        "comments": comment_list
+    }
+
 
 @app.get("/admin/reviews")
 def get_admin_reviews(

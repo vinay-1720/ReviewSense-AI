@@ -1,9 +1,10 @@
 
 import { useEffect, useState } from "react";
 import { Routes, Route } from "react-router-dom";
-
+import Comments from "./pages/Comments";
+import { useAuth } from "./context/AuthContext";
 import "./App.css";
-
+import ProductAnalysis from "./pages/ProductAnalysis";
 import Navbar from "./components/Navbar";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
@@ -14,6 +15,7 @@ function Home() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { isAuthenticated, isAdmin } = useAuth();
 
   useEffect(() => {
     fetch("http://127.0.0.1:8000/products")
@@ -139,6 +141,29 @@ function Home() {
                     >
                       Select Product
                     </button>
+                    <div className="product-actions">
+                        {isAuthenticated && (
+                          <button
+                            className="comment-button"
+                            onClick={() =>
+                              window.location.href = `/products/${product.product_id}/comments`
+                            }
+                          >
+                            Comment
+                          </button>
+                        )}
+
+                        {isAdmin && (
+                          <button
+                            className="review-button"
+                            onClick={() =>
+                              window.location.href = `/admin/products/${product.product_id}`
+                            }
+                          >
+                            Review
+                          </button>
+                        )}
+                      </div>
                   </div>
                 </article>
               ))}
@@ -190,18 +215,7 @@ function Home() {
   );
 }
 
-function ProductAnalysis() {
-  return (
-    <div className="app">
-      <main>
-        <section className="products-section">
-          <h2>Product Analysis</h2>
-          <p>We will build the admin analysis dashboard here.</p>
-        </section>
-      </main>
-    </div>
-  );
-}
+
 
 function App() {
   return (
@@ -212,6 +226,10 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route
+          path="/products/:productId/comments"
+          element={<Comments />}
+        />
         <Route
           path="/admin/products/:productId"
           element={<ProductAnalysis />}
