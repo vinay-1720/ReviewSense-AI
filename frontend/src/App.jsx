@@ -8,7 +8,7 @@ import ProductAnalysis from "./pages/ProductAnalysis";
 import Navbar from "./components/Navbar";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
-
+import API_URL from "./config";
 function Home() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
@@ -18,7 +18,7 @@ function Home() {
   const { isAuthenticated, isAdmin } = useAuth();
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/products")
+    fetch(`${API_URL}/products`)
       .then((response) => {
         if (!response.ok) {
           throw new Error("Failed to fetch products");

@@ -3,7 +3,7 @@ import { createContext, useContext, useState } from "react";
 
 const AuthContext = createContext(null);
 
-const API_URL = "http://127.0.0.1:8000";
+import API_URL from "../config";
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(

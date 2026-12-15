@@ -4,7 +4,7 @@ from backend.auth import (
     get_current_admin,
     get_current_user
 )
-
+import os
 from sklearn.feature_extraction.text import CountVectorizer
 from fastapi.middleware.cors import CORSMiddleware
 import joblib
@@ -36,12 +36,19 @@ app = FastAPI(
 )
 
 # Allow React frontend to communicate with FastAPI
+FRONTEND_URL = os.getenv("FRONTEND_URL", "")
+
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+]
+
+if FRONTEND_URL:
+    allowed_origins.append(FRONTEND_URL)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173"
-    ],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
